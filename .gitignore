@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Data and results: never commit them (size + dataset licences). Keep only scripts.
+datasets/
+outputs/
+results/
+lightning_logs/
+*.ckpt
+*.pt
+*.onnx
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.env

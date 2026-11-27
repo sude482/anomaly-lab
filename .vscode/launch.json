@@ -1,0 +1,52 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Image: PatchCore on bottle (fast, resnet18)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "anomaly_lab.train_image",
+      "args": ["--category", "bottle", "--model", "patchcore", "--backbone", "resnet18"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "Image: PaDiM on bottle (baseline)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "anomaly_lab.train_image",
+      "args": ["--category", "bottle", "--model", "padim", "--backbone", "resnet18"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "Image: choose category and model",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "anomaly_lab.train_image",
+      "args": ["--category", "${input:category}", "--model", "${input:model}"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    }
+  ],
+  "inputs": [
+    {
+      "id": "category",
+      "type": "pickString",
+      "description": "MVTec AD category",
+      "options": ["bottle", "hazelnut", "screw", "metal_nut", "capsule", "pill", "cable", "transistor",
+                  "toothbrush", "zipper", "carpet", "grid", "leather", "tile", "wood"],
+      "default": "bottle"
+    },
+    {
+      "id": "model",
+      "type": "pickString",
+      "description": "Model",
+      "options": ["patchcore", "padim"],
+      "default": "patchcore"
+    }
+  ]
+}
