@@ -50,13 +50,16 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--max-false-alarm", type=float, default=0.05,
                    help="--val-split synthetic ile yapılan bir çalıştırmadan sonra alarm eşiğini, ayrılan sağlam "
                         "eğitim görüntülerinin en fazla bu oranı alarm verecek şekilde belirler (anomaly_lab.calibrate)")
+    p.add_argument("--augment-copies", type=int, default=1,
+                   help="Eğitim setini kaç kopya göreceği: 0. kopya orijinal, diğerleri zararsız değişikliklerle "
+                        "(ayna, küçük dönme, parlaklık, kaydırma, gürültü; anomaly_lab.augment). 1 = artırma yok")
     p.add_argument("--clean", action="store_true",
                    help="Önce bu çalıştırmanın eski anomalib checkpoint'lerini siler; yalnızca yenisi kalır")
     return p.parse_args(argv)
 
 
 def run_name(model: str, backbone: str, coreset: float, val_split: str = "same_as_test",
-             val_ratio: float = 0.2) -> str:
+             val_ratio: float = 0.2, augment_copies: int = 1) -> str:
     """Bir çalıştırmanın klasör adı; sonucu değiştiren her ayar adın parçasıdır.
 
     Test setine göre ayarlanan çalıştırmalar (anomalib varsayılanı) eski, eksiz adlarını korur.
@@ -64,6 +67,8 @@ def run_name(model: str, backbone: str, coreset: float, val_split: str = "same_a
     name = f"{model}_{backbone}" + (f"_coreset{coreset}" if model == "patchcore" else "")
     if val_split == "synthetic":
         name += f"_valsynth{val_ratio}"
+    if augment_copies > 1:
+        name += f"_aug{augment_copies}"
     return name
 
 
@@ -159,17 +164,25 @@ def main(argv=None) -> None:
 
     seed_everything(args.seed, workers=True)
     run_dir = (Path(args.out) / "image" / args.category
-               / run_name(args.model, args.backbone, args.coreset, args.val_split, args.val_ratio))
+               / run_name(args.model, args.backbone, args.coreset, args.val_split, args.val_ratio,
+                          args.augment_copies))
     if args.clean and (run_dir / "anomalib").exists():
         shutil.rmtree(run_dir / "anomalib")
     if (run_dir / "heatmaps").exists():
         shutil.rmtree(run_dir / "heatmaps")   # eski bir çalıştırmanın ısı haritaları yenilerle karışmasın
     run_dir.mkdir(parents=True, exist_ok=True)
 
-    datamodule = MVTecAD(root=args.data_root, category=args.category,
-                         train_batch_size=args.batch_size, eval_batch_size=args.batch_size,
-                         num_workers=args.num_workers,   # kategori ilk çalıştırmada indirilir
-                         val_split_mode=args.val_split, val_split_ratio=args.val_ratio, seed=args.seed)
+    datamodule_cls, extra = MVTecAD, {}
+    if args.augment_copies > 1:
+        from anomaly_lab.augment import augmented_datamodule_class
+
+        datamodule_cls = augmented_datamodule_class(MVTecAD)
+        extra = {"copies": args.augment_copies, "augment_seed": args.seed}
+    datamodule = datamodule_cls(root=args.data_root, category=args.category,
+                                train_batch_size=args.batch_size, eval_batch_size=args.batch_size,
+                                num_workers=args.num_workers,   # kategori ilk çalıştırmada indirilir
+                                val_split_mode=args.val_split, val_split_ratio=args.val_ratio, seed=args.seed,
+                                **extra)
     model = build_model(args.model, args.backbone, args.coreset)
     engine = Engine(default_root_dir=str(run_dir / "anomalib"))
 
@@ -203,6 +216,7 @@ def main(argv=None) -> None:
         "seed": args.seed,
         "val_split": args.val_split,
         "val_ratio": args.val_ratio if args.val_split == "synthetic" else None,
+        "augment_copies": args.augment_copies,
         "checkpoint": relative_path(checkpoint, run_dir) if checkpoint else None,
         "anomalib_metrics": {k: to_jsonable(v) for d in (test_metrics or []) for k, v in d.items()},
         "our_image_auroc": image_auroc(rows),

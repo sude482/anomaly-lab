@@ -116,6 +116,50 @@ Eğitilmiş modeller üzerinde, yeniden eğitim gerektirmeyen üç test. Her mod
   kısmı yapay (ağız kenarı görüntü sınırına dayanıyor ve dolgu tarafından aynalanıyor). Üretimde bu,
   sabit ışık ve fikstür kullanmak ya da modeli bu değişikliklerle eğitmek anlamına geliyor.
 
+### Veri artırma: zararsız değişiklikleri eğitimde göstermek (`--augment-copies 4`)
+
+Ezber testi C, modellerin ayna, ışık ve konum değişikliklerini kusur sandığını gösterdi. PatchCore ve
+PaDiM gradyanla öğrenmez; ilk epoch'un sonunda hafızayı sabitler. Bu yüzden eğitim seti 4 kopya halinde
+verildi: 0. kopya orijinal görüntüler, diğer üçünde her görüntüye rastgele ama seed'e bağlı zararsız
+değişiklikler uygulandı (yatay ayna, ±10° dönme, ±%20 parlaklık, eksen başına ±%5 kaydırma, hafif
+gürültü; kenarlar yansıtmayla doldurulur, bkz. `anomaly_lab/augment.py`). Klasör adına `_aug4` eki gelir.
+
+Tablo, kalibre eşikte (ayrılan sağlam görüntülerde en fazla %5 alarm) sağlam test görüntülerinde yanlış
+alarm oranlarını gösteriyor: artırmasız → 4 kopya artırmalı. Kalın: en az 30 puanlık iyileşme.
+
+| Değişiklik | bottle PaDiM | bottle PatchCore | screw PaDiM | screw PatchCore |
+| --- | --- | --- | --- | --- |
+| değişiklik yok | %15 → %15 | %15 → %20 | %7 → %2 | %2 → %2 |
+| yatay ayna | **%90 → %15** | **%100 → %20** | %20 → %2 | **%100 → %20** |
+| 10° döndürme | %15 → %20 | %45 → %35 | **%49 → %5** | %17 → %2 |
+| parlaklık +%20 | %15 → %15 | %15 → %30 | %7 → %2 | %7 → %5 |
+| parlaklık −%20 | **%100 → %10** | %10 → %25 | %7 → %2 | %2 → %2 |
+| %5 kaydırma | %100 → %100 | **%100 → %45** | %100 → %88 | %54 → %29 |
+| gürültü | **%100 → %10** | **%65 → %15** | %7 → %2 | %5 → %5 |
+| *Kusur yakalama (recall)* | %98 → %98 | %100 → %100 | %24 → %20 | %76 → %83 |
+| *Image F1 (kalibre eşik)* | 0.969 → 0.969 | 0.977 → 0.969 | 0.373 → 0.333 | 0.857 → 0.904 |
+| *Image AUROC* | 0.997 → 0.996 | 1.000 → 1.000 | 0.754 → 0.709 | 0.954 → 0.959 |
+| *Eşik* | 0.448 → 0.457 | 0.482 → 0.490 | 0.574 → 0.586 | 0.455 → 0.514 |
+| *Eğitim süresi* | 23 sn → 63 sn | 77 sn → 1509 sn | 37 sn → 101 sn | 190 sn → 3410 sn |
+
+- **Bottle'da (iki modelde de) ve screw PatchCore'da artırma işe yarıyor.** Aynaya, gürültüye ve (PaDiM'de) karanlığa karşı
+  yanlış alarmlar %65–100'den %10–20'ye iniyor; kusur yakalama düşmüyor. Screw PatchCore'da kusur
+  yakalama bile artıyor (%76 → %83, F1 0.857 → 0.904): eşik test seti kullanılmadan, yalnızca sağlam
+  görüntülerden seçildiğinden bu iyileşme dürüst.
+- **Bedeli**: bottle PatchCore'da hiç değiştirilmemiş sağlam görüntülerde yanlış alarm %15 → %20 ve
+  parlaklıkta biraz artış var (20 sağlam test görüntüsünde %5 = 1 görüntü). Asıl bedel süre: PatchCore'un
+  coreset seçimi örnek sayısıyla karesel büyüdüğünden 4 kat veri, eğitimi ~20 kat uzatıyor (screw'da
+  3 dk → 57 dk, CPU).
+- **Screw PaDiM'deki "iyileşme" sahte.** Alarm oranları düşüyor ama model kusurların %80'ini zaten
+  kaçırıyor (AUROC 0.75 → 0.71). Artırma, PaDiM'in screw'daki sorununu (vidalar her görüntüde farklı
+  konumda; konum başına Gauss bunu modelleyemiyor) çözmüyor, kötüleştiriyor.
+- **Kaydırma hâlâ en zayıf nokta.** C testi iki eksende birden tam %5 kaydırıyor; bu, eğitimdeki
+  rastgele aralığın uç köşesi. Bottle'da ek olarak ağız kenarının görüntü sınırındaki yansıtma dikişi
+  testi yapay olarak zorlaştırıyor.
+- **Uyarı**: modeller C'de ölçülen değişikliklerin aynı türleriyle eğitildi, bu yüzden C'deki iyileşme
+  kısmen beklenen bir sonuç. Asıl kazanç, kusur yakalamanın korunması (bottle) ya da artması (screw
+  PatchCore).
+
 ## Kurulum
 
 Python 3.11 ya da 3.12 öneriliyor.
@@ -138,6 +182,7 @@ python -m anomaly_lab.train_image --category bottle --model padim
 python -m anomaly_lab.train_image --category bottle --model patchcore --coreset 0.1   # coreset karşılaştırması
 python -m anomaly_lab.train_image --category bottle --model padim --val-split same_as_test  # anomalib varsayılanı
 python -m anomaly_lab.calibrate --all     # eşikleri yeniden belirle, örn. --max-false-alarm 0.02 ile
+python -m anomaly_lab.train_image --category screw --model patchcore --augment-copies 4  # zararsız değişikliklerle eğit
 ```
 
 Varsayılan ayarda (`--val-split synthetic`) eğitim görüntülerinin %20'si ayrılır: anomalib skor
@@ -180,6 +225,7 @@ anomaly_lab/
   app.py            # Gradio arayüzü: sonuçları gezin, eğitilmiş bir modeli herhangi bir görüntüde test edin
   memorization.py   # ezber testleri: görülen ve görülmemiş, eşik sızıntısı, zararsız değişiklikler
   calibrate.py      # yalnızca ayrılan sağlam görüntülerden alarm eşiği (en fazla %5 yanlış alarm)
+  augment.py        # eğitim için zararsız veri artırma (ayna, dönme, parlaklık, kaydırma, gürültü)
 tests/              # GPU ya da veri seti olmadan çalışan hızlı testler
 .vscode/            # yorumlayıcı, test ve çalıştırma ayarları
 ```

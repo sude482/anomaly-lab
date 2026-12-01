@@ -87,7 +87,7 @@ def calibrate_run(run_dir: Path, max_false_alarm: float = 0.05, data_root: Path 
     result = {
         "rule": f"ayrılan sağlam görüntülerde en fazla %{max_false_alarm * 100:g} alarm",
         "max_false_alarm": max_false_alarm,
-        "threshold": round(threshold, 4),
+        "threshold": threshold,   # yuvarlanmaz: eşiğe çok yakın skorların kararı değişmesin
         "held_out_good_images": len(held_out),
         "held_out_good_score_mean": round(float(np.mean(good_scores)), 3),
         "test_at_calibrated_threshold": evaluate(scores, labels, threshold),
