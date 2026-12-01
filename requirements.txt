@@ -10,5 +10,8 @@ matplotlib
 scikit-learn
 opencv-python
 
+# demo app (python -m anomaly_lab.app)
+gradio>=5
+
 # development
 pytest

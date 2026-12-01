@@ -1,1 +1,1 @@
-"""Anomaly Lab: unsupervised anomaly detection on images and machine sounds."""
+"""Anomaly Lab: görüntülerde ve makine seslerinde gözetimsiz anomali tespiti."""

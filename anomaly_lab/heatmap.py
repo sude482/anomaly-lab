@@ -1,6 +1,6 @@
-"""Anomaly heatmap helpers: normalise an anomaly map and draw it over the original image.
+"""Anomali ısı haritası yardımcıları: anomali haritasını normalize eder ve orijinal görüntünün üzerine çizer.
 
-Pure NumPy / Pillow / Matplotlib, so it can be tested without PyTorch or anomalib.
+Yalnızca NumPy / Pillow / Matplotlib kullanır; bu sayede PyTorch ya da anomalib olmadan test edilebilir.
 """
 
 from pathlib import Path
@@ -8,14 +8,14 @@ from typing import Optional, Sequence, Tuple
 
 import matplotlib
 
-matplotlib.use("Agg")  # no window needed; we only save files
+matplotlib.use("Agg")  # pencere gerekmiyor; yalnızca dosya kaydediyoruz
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 from PIL import Image  # noqa: E402
 
 
 def to_numpy(x) -> Optional[np.ndarray]:
-    """Torch tensor, list or array -> NumPy array (None stays None)."""
+    """Torch tensörü, liste ya da dizi -> NumPy dizisi (None, None olarak kalır)."""
     if x is None:
         return None
     if hasattr(x, "detach"):
@@ -24,14 +24,14 @@ def to_numpy(x) -> Optional[np.ndarray]:
 
 
 def normalize_map(amap, vmin: Optional[float] = None, vmax: Optional[float] = None) -> np.ndarray:
-    """Scales an anomaly map to [0, 1].
+    """Anomali haritasını [0, 1] aralığına ölçekler.
 
-    Pass the same vmin/vmax for every image of a test set, so colours are comparable
-    between images (a pale map then really means "less anomalous").
+    Bir test setinin tüm görüntüleri için aynı vmin/vmax değerlerini verin; böylece renkler görüntüler
+    arasında karşılaştırılabilir olur (soluk bir harita gerçekten "daha az anormal" anlamına gelir).
     """
     arr = np.squeeze(to_numpy(amap)).astype(np.float32)
     if arr.ndim != 2:
-        raise ValueError(f"Expected a 2-D anomaly map, got shape {arr.shape}")
+        raise ValueError(f"2 boyutlu bir anomali haritası bekleniyordu, gelen şekil: {arr.shape}")
     lo = float(arr.min()) if vmin is None else float(vmin)
     hi = float(arr.max()) if vmax is None else float(vmax)
     if hi - lo < 1e-12:
@@ -40,15 +40,15 @@ def normalize_map(amap, vmin: Optional[float] = None, vmax: Optional[float] = No
 
 
 def resize_map(amap01: np.ndarray, size_wh: Tuple[int, int]) -> np.ndarray:
-    """Resizes a [0, 1] map to (width, height) with bilinear interpolation."""
+    """[0, 1] aralığındaki bir haritayı bilineer enterpolasyonla (genişlik, yükseklik) boyutuna getirir."""
     img = Image.fromarray(amap01.astype(np.float32), mode="F")
     return np.asarray(img.resize(size_wh, Image.BILINEAR), dtype=np.float32).clip(0.0, 1.0)
 
 
 def overlay(image_rgb: np.ndarray, amap01: np.ndarray, alpha: float = 0.45) -> np.ndarray:
-    """Blends a 'jet' coloured heatmap over an RGB uint8 image of the same height/width."""
+    """'jet' renkli ısı haritasını aynı yükseklik/genişlikteki RGB uint8 görüntünün üzerine karıştırır."""
     if image_rgb.shape[:2] != amap01.shape:
-        raise ValueError("Image and anomaly map must have the same height and width")
+        raise ValueError("Görüntü ile anomali haritasının yüksekliği ve genişliği aynı olmalı")
     heat = (plt.get_cmap("jet")(amap01)[..., :3] * 255).astype(np.float32)
     blended = (1 - alpha) * image_rgb.astype(np.float32) + alpha * heat
     return blended.clip(0, 255).astype(np.uint8)
@@ -56,8 +56,8 @@ def overlay(image_rgb: np.ndarray, amap01: np.ndarray, alpha: float = 0.45) -> n
 
 def save_panel(image_path: str, amap, score: float, out_path: Path,
                vmin: float, vmax: float, gt_mask=None,
-               titles: Sequence[str] = ("Original", "Anomaly heatmap", "Ground truth")) -> Path:
-    """Saves original | heatmap overlay | ground-truth mask (if given) side by side."""
+               titles: Sequence[str] = ("Orijinal", "Anomali ısı haritası", "Gerçek kusur maskesi")) -> Path:
+    """Orijinal | ısı haritası bindirmesi | gerçek kusur maskesi (verildiyse) panellerini yan yana kaydeder."""
     image = np.asarray(Image.open(image_path).convert("RGB"))
     h, w = image.shape[:2]
     amap01 = resize_map(normalize_map(amap, vmin, vmax), (w, h))
@@ -73,7 +73,7 @@ def save_panel(image_path: str, amap, score: float, out_path: Path,
         ax.imshow(panel)
         ax.set_title(title, fontsize=11)
         ax.axis("off")
-    fig.suptitle(f"{Path(image_path).parent.name}/{Path(image_path).name}   score = {score:.3f}", fontsize=12)
+    fig.suptitle(f"{Path(image_path).parent.name}/{Path(image_path).name}   skor = {score:.3f}", fontsize=12)
     fig.tight_layout()
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
